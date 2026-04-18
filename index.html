@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f1117">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="입고스캐너">
+  <title>창고 입고 스캐너</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0f1117;
+      --bg2: #181b23;
+      --bg3: #1e2230;
+      --border: rgba(255,255,255,0.08);
+      --border2: rgba(255,255,255,0.15);
+      --accent: #00e5a0;
+      --accent2: #00b87a;
+      --accent-dim: rgba(0,229,160,0.12);
+      --text: #f0f2f8;
+      --text2: #8b91a8;
+      --text3: #4a5168;
+      --danger: #ff4d6a;
+      --danger-dim: rgba(255,77,106,0.12);
+      --mono: 'IBM Plex Mono', monospace;
+      --sans: 'Noto Sans KR', sans-serif;
+      --radius: 12px;
+      --radius-sm: 8px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+    #app { display: flex; flex-direction: column; height: 100dvh; max-width: 480px; margin: 0 auto; }
+
+    /* ── 초기 로딩 ── */
+    #init-overlay {
+      position: fixed; inset: 0; background: var(--bg);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 18px;
+      z-index: 100;
+    }
+    #init-overlay.hidden { display: none; }
+    .init-logo {
+      width: 64px; height: 64px; background: var(--accent);
+      border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    }
+    .init-title { font-size: 18px; font-weight: 700; }
+    .init-sub { font-size: 13px; color: var(--text2); text-align: center; line-height: 1.8; }
+    .init-bar-wrap { width: 200px; height: 4px; background: var(--bg3); border-radius: 99px; overflow: hidden; }
+    .init-bar { height: 100%; background: var(--accent); border-radius: 99px; width: 0%; transition: width .3s; }
+    .init-status { font-size: 12px; font-family: var(--mono); color: var(--text3); }
+
+    /* ── 탑바 ── */
+    .topbar {
+      padding: 14px 16px 12px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+      background: var(--bg); flex-shrink: 0;
+    }
+    .topbar-logo {
+      width: 30px; height: 30px; background: var(--accent);
+      border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    }
+    .topbar-title { font-size: 15px; font-weight: 700; letter-spacing: -0.3px; flex: 1; }
+    .topbar-title span { color: var(--accent); }
+    .free-badge {
+      font-size: 11px; font-family: var(--mono);
+      background: var(--accent-dim); color: var(--accent);
+      padding: 3px 8px; border-radius: 99px;
+      border: 1px solid rgba(0,229,160,0.2);
+    }
+
+    /* ── 탭 ── */
+    .tabbar { display: flex; background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .tab {
+      flex: 1; padding: 11px 0; text-align: center; font-size: 13px; font-weight: 500;
+      color: var(--text3); cursor: pointer; border-bottom: 2px solid transparent;
+      transition: color .15s, border-color .15s;
+    }
+    .tab.active { color: var(--accent); border-color: var(--accent); }
+
+    /* ── 스크린 ── */
+    .screens { flex: 1; overflow: hidden; position: relative; }
+    .screen { position: absolute; inset: 0; overflow-y: auto; padding: 16px; display: none; }
+    .screen.active { display: block; }
+
+    /* ── 단계 표시 ── */
+    .step-bar { display: flex; align-items: center; margin-bottom: 16px; }
+    .step { display: flex; align-items: center; gap: 6px; flex: 1; }
+    .step-num {
+      width: 22px; height: 22px; border-radius: 50%;
+      font-size: 11px; font-weight: 600; font-family: var(--mono);
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg3); color: var(--text3); border: 1px solid var(--border);
+      transition: all .2s; flex-shrink: 0;
+    }
+    .step-num.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+    .step-num.done { background: var(--accent); color: #000; border-color: var(--accent); }
+    .step-label { font-size: 11px; color: var(--text3); transition: color .2s; }
+    .step-label.active { color: var(--accent); }
+    .step-label.done { color: var(--text2); }
+    .step-line { flex: 1; height: 1px; background: var(--border); margin: 0 6px; }
+
+    /* ── 모드 버튼 ── */
+    .mode-row { display: flex; gap: 8px; margin-bottom: 14px; }
+    .mode-btn {
+      flex: 1; padding: 9px; font-size: 13px; font-weight: 500;
+      background: var(--bg3); color: var(--text2);
+      border: 1px solid var(--border); border-radius: var(--radius-sm);
+      cursor: pointer; transition: all .15s;
+    }
+    .mode-btn.active { background: var(--accent-dim); color: var(--accent); border-color: rgba(0,229,160,0.35); }
+
+    /* ── 카메라 ── */
+    .cam-wrap {
+      position: relative; background: #000;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; margin-bottom: 10px; aspect-ratio: 4/3;
+    }
+    .cam-wrap.live { border-color: rgba(0,229,160,0.4); }
+    #video { width: 100%; height: 100%; object-fit: cover; display: none; }
+    #canvas { display: none; }
+
+    .viewfinder {
+      position: absolute; inset: 0;
+      display: none; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .viewfinder.show { display: flex; }
+    .vf-box {
+      width: 75%; height: 55%;
+      border: 2px solid var(--accent); border-radius: 6px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.42);
+      position: relative;
+    }
+    .vf-inner { position: absolute; inset: 0; }
+    .vf-box::before, .vf-box::after, .vf-inner::before, .vf-inner::after {
+      content: ''; position: absolute; width: 14px; height: 14px;
+      border-color: #fff; border-style: solid;
+    }
+    .vf-box::before  { top:-2px; left:-2px;   border-width: 3px 0 0 3px; }
+    .vf-box::after   { top:-2px; right:-2px;  border-width: 3px 3px 0 0; }
+    .vf-inner::before{ bottom:-2px; left:-2px;  border-width: 0 0 3px 3px; }
+    .vf-inner::after { bottom:-2px; right:-2px; border-width: 0 3px 3px 0; }
+
+    .scan-line {
+      position: absolute; left: 0; right: 0; height: 2px; top: 0;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scanline 2s ease-in-out infinite; display: none;
+    }
+    @keyframes scanline { 0%{top:5%} 100%{top:95%} }
+
+    .cam-idle {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 10px;
+    }
+    .cam-idle svg { color: var(--text3); }
+    .cam-idle-txt { font-size: 13px; color: var(--text3); font-family: var(--mono); }
+
+    #shutter-btn {
+      position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+      width: 60px; height: 60px; border-radius: 50%;
+      border: 3px solid var(--accent); background: rgba(0,229,160,0.15);
+      cursor: pointer; display: none; align-items: center; justify-content: center;
+      transition: transform .1s;
+    }
+    #shutter-btn:active { transform: translateX(-50%) scale(0.9); }
+    #shutter-btn::after { content: ''; width: 42px; height: 42px; border-radius: 50%; background: var(--accent); }
+
+    .btn-cam-toggle {
+      width: 100%; padding: 11px; font-size: 13px; font-weight: 600;
+      background: var(--bg3); color: var(--accent);
+      border: 1px solid rgba(0,229,160,0.3); border-radius: var(--radius-sm);
+      cursor: pointer; margin-bottom: 12px; transition: background .15s;
+    }
+    .btn-cam-toggle:active { background: var(--accent-dim); }
+
+    /* ── OCR 상태 ── */
+    .ocr-status {
+      display: none; align-items: center; gap: 8px;
+      padding: 10px 12px; border-radius: var(--radius-sm); margin-bottom: 12px;
+      background: var(--accent-dim); border: 1px solid rgba(0,229,160,0.2);
+    }
+    .ocr-status.show { display: flex; }
+    .ocr-status.error { background: var(--danger-dim); border-color: rgba(255,77,106,0.2); }
+    .ocr-status.warn { background: rgba(255,184,48,0.1); border-color: rgba(255,184,48,0.25); }
+    .spinner {
+      width: 14px; height: 14px; flex-shrink: 0;
+      border: 2px solid rgba(0,229,160,0.25); border-top-color: var(--accent);
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .ocr-text { font-size: 12px; font-family: var(--mono); color: var(--accent); }
+    .ocr-status.error .ocr-text { color: var(--danger); }
+    .ocr-status.error .spinner { border-color: rgba(255,77,106,0.2); border-top-color: var(--danger); }
+    .ocr-status.warn .ocr-text { color: #ffb830; }
+    .ocr-status.warn .spinner { border-color: transparent; animation: none; }
+
+    /* ── 결과 카드 ── */
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .result-card {
+      background: var(--bg3); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; transition: border-color .2s;
+    }
+    .result-card.has-value { border-color: rgba(0,229,160,0.35); }
+    .rc-label { font-size: 10px; font-family: var(--mono); color: var(--text3); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+    .rc-value { font-size: 15px; font-family: var(--mono); font-weight: 600; color: var(--accent); word-break: break-all; line-height: 1.3; min-height: 22px; }
+    .rc-value.empty { font-size: 12px; color: var(--text3); font-weight: 400; }
+
+    /* ── 수동 입력 ── */
+    .manual-row { display: flex; gap: 6px; margin-bottom: 12px; }
+    .manual-input {
+      flex: 1; padding: 9px 12px;
+      background: var(--bg3); border: 1px solid var(--border2);
+      border-radius: var(--radius-sm); font-size: 13px; font-family: var(--mono);
+      color: var(--text); outline: none; transition: border-color .15s;
+    }
+    .manual-input:focus { border-color: var(--accent); }
+    .manual-input::placeholder { color: var(--text3); }
+    .btn-manual-ok {
+      padding: 9px 14px; font-size: 13px; font-weight: 600;
+      background: var(--bg3); color: var(--accent);
+      border: 1px solid rgba(0,229,160,0.3); border-radius: var(--radius-sm); cursor: pointer;
+    }
+
+    /* ── 액션 버튼 ── */
+    .action-row { display: flex; gap: 8px; }
+    .btn { flex: 1; padding: 13px; font-size: 14px; font-weight: 700; border-radius: var(--radius); border: 1px solid var(--border); cursor: pointer; transition: all .1s; }
+    .btn-reset { background: var(--bg3); color: var(--text2); }
+    .btn-save { background: var(--accent); color: #000; border-color: var(--accent); }
+    .btn-save:disabled { background: var(--bg3); color: var(--text3); border-color: var(--border); cursor: not-allowed; }
+    .btn-save:not(:disabled):active { background: var(--accent2); }
+
+    /* ── 기록 ── */
+    .records-header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .records-count { font-size: 13px; color: var(--text2); flex: 1; font-family: var(--mono); }
+    .records-count span { color: var(--accent); font-weight: 600; }
+    .btn-sm { font-size: 12px; padding: 7px 12px; background: var(--bg3); border: 1px solid var(--border2); border-radius: var(--radius-sm); cursor: pointer; font-weight: 600; }
+    .btn-sm.green { color: var(--accent); border-color: rgba(0,229,160,0.3); }
+    .btn-sm.red { color: var(--danger); border-color: rgba(255,77,106,0.2); }
+    .record-item {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px;
+      display: flex; align-items: center; gap: 12px;
+      animation: fadeIn .2s ease;
+    }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+    .rec-seq { font-family: var(--mono); font-size: 11px; color: var(--text3); min-width: 28px; }
+    .rec-body { flex: 1; min-width: 0; }
+    .rec-inbound { font-size: 14px; font-family: var(--mono); font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rec-bin { font-size: 12px; color: var(--text2); margin-top: 3px; }
+    .rec-bin span { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+    .rec-meta { text-align: right; flex-shrink: 0; }
+    .rec-time { font-size: 11px; color: var(--text3); font-family: var(--mono); }
+    .rec-badge { display: inline-block; margin-top: 4px; font-size: 9px; padding: 2px 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent); font-weight: 600; }
+    .empty-state { text-align: center; padding: 60px 20px; color: var(--text3); font-size: 14px; line-height: 1.9; }
+    .empty-icon { font-size: 36px; margin-bottom: 12px; opacity: .35; }
+
+    /* ── 정보 ── */
+    .info-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+    .info-label { font-size: 11px; font-family: var(--mono); color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+    .info-value { font-size: 13px; color: var(--text2); line-height: 1.7; }
+    .info-value.green { color: var(--accent); font-family: var(--mono); font-weight: 600; }
+
+    /* ── 토스트 ── */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--bg3); border: 1px solid var(--border2);
+      color: var(--text); font-size: 13px; font-family: var(--mono);
+      padding: 10px 20px; border-radius: 99px;
+      transition: transform .25s ease; z-index: 200;
+      white-space: nowrap; pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+    .toast.success { background: var(--accent-dim); border-color: rgba(0,229,160,0.3); color: var(--accent); }
+    .toast.error { background: var(--danger-dim); border-color: rgba(255,77,106,0.3); color: var(--danger); }
+  </style>
+</head>
+<body>
+
+<!-- 초기 로딩 -->
+<div id="init-overlay">
+  <div class="init-logo">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5">
+      <rect x="2" y="7" width="20" height="14" rx="2"/>
+      <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+      <circle cx="12" cy="14" r="2"/>
+    </svg>
+  </div>
+  <div class="init-title">입고스캐너</div>
+  <div class="init-sub">OCR 엔진을 불러오는 중입니다<br>처음 실행 시 약 10~20초 소요됩니다</div>
+  <div class="init-bar-wrap"><div class="init-bar" id="init-bar"></div></div>
+  <div class="init-status" id="init-status">준비 중...</div>
+</div>
+
+<!-- 앱 본체 -->
+<div id="app" style="display:none;">
+  <div class="topbar">
+    <div class="topbar-logo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.5">
+        <rect x="2" y="7" width="20" height="14" rx="2"/>
+        <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+        <circle cx="12" cy="14" r="2"/>
+      </svg>
+    </div>
+    <div class="topbar-title">입고<span>스캐너</span></div>
+    <div class="free-badge">완전 무료</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab active" onclick="switchTab('scan')">촬영</div>
+    <div class="tab" onclick="switchTab('records')">기록</div>
+    <div class="tab" onclick="switchTab('info')">정보</div>
+  </div>
+
+  <div class="screens">
+
+    <!-- 촬영 -->
+    <div class="screen active" id="screen-scan">
+      <div class="step-bar">
+        <div class="step">
+          <div class="step-num active" id="sn1">1</div>
+          <div class="step-label active" id="sl1">입고라벨</div>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-num" id="sn2">2</div>
+          <div class="step-label" id="sl2">BIN라벨</div>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-num" id="sn3">3</div>
+          <div class="step-label" id="sl3">저장</div>
+        </div>
+      </div>
+
+      <div class="mode-row">
+        <button class="mode-btn active" id="mode-inbound" onclick="setMode('inbound')">📦 입고 라벨</button>
+        <button class="mode-btn" id="mode-bin" onclick="setMode('bin')">📍 BIN 라벨</button>
+      </div>
+
+      <div class="cam-wrap" id="cam-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="canvas"></canvas>
+        <div class="viewfinder" id="viewfinder">
+          <div class="vf-box"><div class="vf-inner"></div></div>
+        </div>
+        <div class="scan-line" id="scan-line"></div>
+        <div class="cam-idle" id="cam-idle">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="2" y="7" width="20" height="14" rx="2"/>
+            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+            <circle cx="12" cy="14" r="3"/>
+          </svg>
+          <div class="cam-idle-txt">카메라 시작 버튼을 누르세요</div>
+        </div>
+        <button id="shutter-btn" onclick="captureAndOCR()"></button>
+      </div>
+
+      <button class="btn-cam-toggle" id="cam-toggle-btn" onclick="toggleCamera()">카메라 시작</button>
+
+      <div class="ocr-status" id="ocr-status">
+        <div class="spinner" id="ocr-spinner"></div>
+        <div class="ocr-text" id="ocr-text">인식 중...</div>
+      </div>
+
+      <div class="result-grid">
+        <div class="result-card" id="card-inbound">
+          <div class="rc-label">입고 번호</div>
+          <div class="rc-value empty" id="val-inbound">—</div>
+        </div>
+        <div class="result-card" id="card-bin">
+          <div class="rc-label">BIN 위치</div>
+          <div class="rc-value empty" id="val-bin">—</div>
+        </div>
+      </div>
+
+      <div class="manual-row">
+        <input class="manual-input" id="manual-input"
+          placeholder="인식 실패 시 직접 입력..."
+          onkeydown="if(event.key==='Enter') applyManual()">
+        <button class="btn-manual-ok" onclick="applyManual()">입력</button>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-reset" onclick="resetScan()">초기화</button>
+        <button class="btn btn-save" id="save-btn" onclick="saveRecord()" disabled>저장</button>
+      </div>
+    </div>
+
+    <!-- 기록 -->
+    <div class="screen" id="screen-records">
+      <div class="records-header">
+        <div class="records-count">총 <span id="rec-count">0</span>건</div>
+        <button class="btn-sm green" onclick="exportCSV()">CSV</button>
+        <button class="btn-sm red" onclick="clearAll()">전체삭제</button>
+      </div>
+      <div id="record-list">
+        <div class="empty-state"><div class="empty-icon">📋</div>기록이 없습니다.<br>촬영 탭에서 라벨을 스캔하세요.</div>
+      </div>
+    </div>
+
+    <!-- 정보 -->
+    <div class="screen" id="screen-info">
+      <div class="info-card">
+        <div class="info-label">OCR 엔진</div>
+        <div class="info-value green">Tesseract.js — 완전 무료, 오픈소스</div>
+      </div>
+      <div class="info-card">
+        <div class="info-label">작동 방식</div>
+        <div class="info-value">브라우저에서 직접 실행됩니다.<br>서버 없음, 인터넷 없어도 작동 (최초 1회 다운로드 후)</div>
+      </div>
+      <div class="info-card">
+        <div class="info-label">촬영 팁</div>
+        <div class="info-value">
+          • 라벨을 뷰파인더 박스 안에 맞춰 촬영<br>
+          • 흔들림 없이, 충분한 조명에서<br>
+          • 인쇄체(고딕)일수록 인식률 높음<br>
+          • 실패하면 하단 수동 입력란 활용
+        </div>
+      </div>
+      <div class="info-card">
+        <div class="info-label">데이터 저장</div>
+        <div class="info-value">이 기기 브라우저 내부에만 저장됩니다.<br>CSV 내보내기 후 카카오톡/메일로 공유 가능</div>
+      </div>
+      <div class="info-card">
+        <div class="info-label">앱 설치 방법 (안드로이드)</div>
+        <div class="info-value">크롬 메뉴 (⋮) → "홈 화면에 추가"<br>앱 아이콘으로 설치되어 오프라인도 작동</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+let records = JSON.parse(localStorage.getItem('wh_records') || '[]');
+let mode = 'inbound';
+let scanned = { inbound: null, bin: null };
+let stream = null;
+let cameraActive = false;
+let processing = false;
+let worker = null;
+
+// ── Tesseract 초기화 ──────────────────────────────────────────
+async function initTesseract() {
+  try {
+    worker = await Tesseract.createWorker(['eng'], 1, {
+      logger: m => {
+        if (m.status === 'loading tesseract core') setInit('OCR 코어 로드 중...', 20);
+        if (m.status === 'loading language traineddata') setInit('언어 데이터 로드 중...', 55);
+        if (m.status === 'initializing api') setInit('초기화 중...', 85);
+        if (typeof m.progress === 'number') {
+          document.getElementById('init-bar').style.width = Math.max(5, Math.round(m.progress * 100)) + '%';
+        }
+      }
+    });
+    await worker.setParameters({
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_./: ',
+    });
+    setInit('준비 완료!', 100);
+    await new Promise(r => setTimeout(r, 350));
+    document.getElementById('init-overlay').classList.add('hidden');
+    document.getElementById('app').style.display = 'flex';
+  } catch(e) {
+    setInit('로드 실패 — 인터넷 연결 확인 후 새로고침', 0);
+  }
+}
+
+function setInit(msg, pct) {
+  document.getElementById('init-status').textContent = msg;
+  if (pct !== undefined) document.getElementById('init-bar').style.width = pct + '%';
+}
+
+// ── 탭 ──────────────────────────────────────────────────────
+function switchTab(t) {
+  ['scan','records','info'].forEach((id, i) => {
+    document.querySelectorAll('.tab')[i].classList.toggle('active', id === t);
+    document.getElementById('screen-' + id).classList.toggle('active', id === t);
+  });
+  if (t === 'records') renderList();
+}
+
+// ── 카메라 ──────────────────────────────────────────────────
+async function toggleCamera() {
+  cameraActive ? stopCamera() : await startCamera();
+}
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    const v = document.getElementById('video');
+    v.srcObject = stream; v.style.display = 'block';
+    document.getElementById('cam-idle').style.display = 'none';
+    document.getElementById('viewfinder').classList.add('show');
+    document.getElementById('shutter-btn').style.display = 'flex';
+    document.getElementById('cam-toggle-btn').textContent = '카메라 끄기';
+    document.getElementById('cam-wrap').classList.add('live');
+    cameraActive = true;
+  } catch {
+    showToast('카메라 권한이 필요합니다', 'error');
+  }
+}
+
+function stopCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  const v = document.getElementById('video');
+  v.srcObject = null; v.style.display = 'none';
+  document.getElementById('cam-idle').style.display = 'flex';
+  document.getElementById('viewfinder').classList.remove('show');
+  document.getElementById('shutter-btn').style.display = 'none';
+  document.getElementById('cam-toggle-btn').textContent = '카메라 시작';
+  document.getElementById('cam-wrap').classList.remove('live');
+  cameraActive = false;
+}
+
+// ── OCR ──────────────────────────────────────────────────────
+async function captureAndOCR() {
+  if (processing || !cameraActive || !worker) return;
+  processing = true;
+
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const vw = video.videoWidth, vh = video.videoHeight;
+
+  // 뷰파인더 영역만 크롭 (전체 대비 75% x 55%)
+  const cropW = Math.round(vw * 0.75);
+  const cropH = Math.round(vh * 0.55);
+  const cropX = Math.round((vw - cropW) / 2);
+  const cropY = Math.round((vh - cropH) / 2);
+  canvas.width = cropW; canvas.height = cropH;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+
+  // 이진화 전처리 (흑백 대비 강화)
+  const imgData = ctx.getImageData(0, 0, cropW, cropH);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const g = 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2];
+    const v = g > 140 ? 255 : 0;
+    d[i] = d[i+1] = d[i+2] = v;
+  }
+  ctx.putImageData(imgData, 0, 0);
+
+  document.getElementById('scan-line').style.display = 'block';
+  showOcr('라벨 텍스트 인식 중...');
+
+  try {
+    const result = await worker.recognize(canvas);
+    const raw = result.data.text.trim();
+    const parsed = parseLabel(raw, mode);
+
+    document.getElementById('scan-line').style.display = 'none';
+    hideOcr();
+
+    if (parsed) {
+      applyResult(parsed);
+    } else {
+      // 원본에서 첫 의미있는 줄 제안
+      const firstLine = raw.split('\n').map(l => l.trim()).filter(l => l.length >= 2)[0];
+      if (firstLine) {
+        document.getElementById('manual-input').value = firstLine;
+        showOcr(`후보: "${firstLine.slice(0,18)}" — 확인 후 입력 버튼`, 'warn');
+        setTimeout(hideOcr, 4000);
+      } else {
+        showOcr('인식 실패 — 더 가까이, 밝은 곳에서 촬영하세요', 'error');
+        setTimeout(hideOcr, 3000);
+      }
+    }
+  } catch(e) {
+    document.getElementById('scan-line').style.display = 'none';
+    showOcr('오류: ' + (e.message || 'OCR 실패'), 'error');
+    setTimeout(hideOcr, 3000);
+  }
+  processing = false;
+}
+
+function parseLabel(rawText, currentMode) {
+  const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length >= 2);
+
+  if (currentMode === 'inbound') {
+    // 접두어 있는 코드 우선 (INB-, LOT-, PKG-, RCV-, ITEM- 등)
+    for (const line of lines) {
+      const m = line.match(/([A-Z]{2,6}[-_][A-Z0-9]{2,}(?:[-_][A-Z0-9]+)*)/i);
+      if (m) return m[1].toUpperCase();
+    }
+    // 영문+숫자 혼합 4자 이상 토큰
+    for (const line of lines) {
+      for (const t of line.split(/\s+/)) {
+        if (t.length >= 4 && /[A-Z]/i.test(t) && /[0-9]/.test(t)) return t.toUpperCase();
+      }
+    }
+    return lines[0] || null;
+  }
+
+  // BIN: A-01-03, RACK-B5, A01 등
+  for (const line of lines) {
+    const m = line.match(/([A-Z]-\d{1,3}-\d{1,3})/i) ||
+               line.match(/(RACK[-_]?[A-Z0-9]+)/i) ||
+               line.match(/(SHELF[-_]?[A-Z0-9]+)/i) ||
+               line.match(/(BIN[-_]?[A-Z0-9]+)/i) ||
+               line.match(/([A-Z]\d{2,4})/i);
+    if (m) return m[1].toUpperCase();
+  }
+  // 짧은 알파뉴메릭 코드
+  for (const line of lines) {
+    const t = line.replace(/\s/g,'');
+    if (t.length >= 2 && t.length <= 10 && /^[A-Z0-9\-_.]+$/i.test(t)) return t.toUpperCase();
+  }
+  return lines[0] || null;
+}
+
+// ── 스캔 플로우 ──────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-inbound').classList.toggle('active', m === 'inbound');
+  document.getElementById('mode-bin').classList.toggle('active', m === 'bin');
+}
+
+function applyResult(text) {
+  scanned[mode] = text;
+  const v = document.getElementById('val-' + mode);
+  const c = document.getElementById('card-' + mode);
+  v.textContent = text; v.classList.remove('empty');
+  c.classList.add('has-value');
+  updateSteps();
+  showToast(mode === 'inbound' ? '입고 라벨 인식 완료' : 'BIN 라벨 인식 완료', 'success');
+  if (mode === 'inbound' && !scanned.bin) setTimeout(() => setMode('bin'), 400);
+}
+
+function applyManual() {
+  const val = document.getElementById('manual-input').value.trim().toUpperCase();
+  if (!val) return;
+  applyResult(val);
+  document.getElementById('manual-input').value = '';
+  hideOcr();
+}
+
+function updateSteps() {
+  const set = (n, state) => {
+    const el = document.getElementById('sn'+n), lel = document.getElementById('sl'+n);
+    el.className = 'step-num' + (state ? ' '+state : '');
+    lel.className = 'step-label' + (state ? ' '+state : '');
+    el.textContent = state === 'done' ? '✓' : n;
+  };
+  if (scanned.inbound && scanned.bin) {
+    set(1,'done'); set(2,'done'); set(3,'active');
+    document.getElementById('save-btn').disabled = false;
+  } else if (scanned.inbound || scanned.bin) {
+    set(1,'done'); set(2,'active'); set(3,'');
+    document.getElementById('save-btn').disabled = true;
+  } else {
+    set(1,'active'); set(2,''); set(3,'');
+    document.getElementById('save-btn').disabled = true;
+  }
+}
+
+function resetScan() {
+  scanned = { inbound: null, bin: null };
+  ['inbound','bin'].forEach(k => {
+    const v = document.getElementById('val-'+k);
+    v.textContent = '—'; v.classList.add('empty');
+    document.getElementById('card-'+k).classList.remove('has-value');
+  });
+  document.getElementById('save-btn').disabled = true;
+  document.getElementById('manual-input').value = '';
+  hideOcr();
+  updateSteps();
+  setMode('inbound');
+}
+
+function saveRecord() {
+  if (!scanned.inbound || !scanned.bin) return;
+  const now = new Date();
+  records.unshift({
+    id: Date.now(), inbound: scanned.inbound, bin: scanned.bin,
+    date: now.toLocaleDateString('ko-KR', {year:'numeric',month:'2-digit',day:'2-digit'}),
+    time: now.toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit'})
+  });
+  localStorage.setItem('wh_records', JSON.stringify(records));
+  showToast('저장 완료!', 'success');
+  resetScan();
+  switchTab('records');
+}
+
+// ── 기록 ─────────────────────────────────────────────────────
+function renderList() {
+  document.getElementById('rec-count').textContent = records.length;
+  const list = document.getElementById('record-list');
+  if (!records.length) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div>기록이 없습니다.<br>촬영 탭에서 라벨을 스캔하세요.</div>';
+    return;
+  }
+  list.innerHTML = records.map((r, i) =>
+    `<div class="record-item">
+      <div class="rec-seq">#${String(records.length-i).padStart(3,'0')}</div>
+      <div class="rec-body">
+        <div class="rec-inbound">${r.inbound}</div>
+        <div class="rec-bin">BIN <span>${r.bin}</span></div>
+      </div>
+      <div class="rec-meta">
+        <div class="rec-time">${r.date}<br>${r.time}</div>
+        <div class="rec-badge">입고완료</div>
+      </div>
+    </div>`
+  ).join('');
+}
+
+function exportCSV() {
+  if (!records.length) { showToast('내보낼 기록이 없습니다', 'error'); return; }
+  const rows = records.map((r,i) => `${records.length-i},${r.date},${r.time},${r.inbound},${r.bin}`).join('\n');
+  const blob = new Blob(['\uFEFF순번,날짜,시간,입고번호,BIN위치\n'+rows], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '입고기록_'+new Date().toISOString().slice(0,10)+'.csv';
+  a.click();
+  showToast('CSV 저장 완료', 'success');
+}
+
+function clearAll() {
+  if (!records.length || !confirm('전체 기록을 삭제하시겠습니까?')) return;
+  records = []; localStorage.removeItem('wh_records'); renderList();
+  showToast('전체 삭제 완료', 'success');
+}
+
+// ── OCR 상태 ─────────────────────────────────────────────────
+function showOcr(msg, type) {
+  const el = document.getElementById('ocr-status');
+  el.className = 'ocr-status show' + (type ? ' '+type : '');
+  document.getElementById('ocr-text').textContent = msg;
+  document.getElementById('ocr-spinner').style.display = type ? 'none' : 'block';
+}
+function hideOcr() { document.getElementById('ocr-status').classList.remove('show'); }
+
+// ── 토스트 ───────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.className = 'toast show' + (type ? ' '+type : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+initTesseract();
+</script>
+</body>
+</html>
